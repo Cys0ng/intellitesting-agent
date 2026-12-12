@@ -218,6 +218,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             file: this.currentFile ?? null,
             language: session?.source?.languageId ?? null,
             spec: session?.spec ?? '',
+            selection: session?.source?.selectionRange ?? null,
             busy: !!this.abort,
         });
         session?.history.forEach(entry => this.post({ command: 'addEntry', entry }));

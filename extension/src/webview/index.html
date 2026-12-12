@@ -4,41 +4,56 @@
 	<meta charset="UTF-8">
 	<meta http-equiv="Content-Security-Policy" content="{{csp}}">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>IntelliTesting Agent</title>
+	<title>IntelliTesting</title>
 	<link rel="stylesheet" href="{{hljsThemeUri}}">
 	<link rel="stylesheet" href="{{styleUri}}">
 </head>
 <body>
 	<header id="topbar">
-		<span id="file-chip" class="chip" title="Conversation for this file">No file</span>
-		<span class="spacer"></span>
-		<button id="new-chat-btn" class="icon-btn" title="Start a new conversation for this file">New chat</button>
+		<div class="brand">
+			<span class="logo" data-icon="sparkle"></span>
+			<span class="brand-name">IntelliTesting</span>
+		</div>
+		<button id="new-chat-btn" class="icon-btn" title="New chat" aria-label="New chat"><span data-icon="newChat"></span></button>
 	</header>
 
 	<main id="chat">
 		<section id="welcome">
-			<div class="welcome-title">IntelliTesting Agent</div>
-			<p>Select code in the editor, then run <strong>Generate Unit Tests</strong> from the beaker icon or the context menu.</p>
-			<p class="muted">The agent analyses the code, drafts tests, runs them, fixes failures, and shows you every step here. You review each test before anything is written to disk.</p>
+			<div class="hero-logo"><span data-icon="sparkle"></span></div>
+			<h1>Tests that check what your code <em>should</em> do</h1>
+			<p class="muted">Select a method in the editor and run <strong>Generate Unit Tests</strong>. The agent works in the open, and nothing is written until you approve it.</p>
+			<ol class="how">
+				<li><span class="how-icon" data-icon="cursor"></span><div><strong>Select code</strong><span>Right-click a selection, or use the beaker in the editor toolbar.</span></div></li>
+				<li><span class="how-icon" data-icon="spec"></span><div><strong>Add a spec (optional)</strong><span>Requirements become the test oracle, so bugs show up as failures.</span></div></li>
+				<li><span class="how-icon" data-icon="play"></span><div><strong>Watch it work</strong><span>It writes the tests, runs them, and repairs them until they compile.</span></div></li>
+				<li><span class="how-icon" data-icon="check"></span><div><strong>Review and apply</strong><span>Run single tests, ask for fixes, and preview a diff before saving.</span></div></li>
+			</ol>
 		</section>
 	</main>
 
 	<footer id="composer">
-		<div id="spec-wrapper" hidden>
-			<textarea id="spec-input" rows="4" placeholder="Requirements or specification the tests must check (the test oracle)…"></textarea>
-			<div class="row end">
-				<input type="file" id="file-upload" hidden accept=".txt,.md,.json,.java,.py,.ts,.js">
-				<button id="upload-btn" class="secondary small">Load from file…</button>
+		<div id="spec-panel" hidden>
+			<div class="spec-head">
+				<span class="spec-title"><span data-icon="spec"></span>Specification</span>
+				<button id="upload-btn" class="text-btn">Load from file</button>
+				<button id="close-spec-btn" class="icon-btn small" title="Hide" aria-label="Hide specification"><span data-icon="x"></span></button>
 			</div>
+			<textarea id="spec-input" rows="5" placeholder="Paste requirements, acceptance criteria or a user story. Tests will assert this behaviour."></textarea>
+			<input type="file" id="file-upload" hidden accept=".txt,.md,.json,.java,.py,.ts,.js">
 		</div>
-		<div class="row">
-			<textarea id="instruction-input" rows="1" placeholder="Ask the agent, or describe what to test…"></textarea>
-			<button id="send-btn" title="Send (Enter)">Send</button>
-			<button id="stop-btn" class="danger" title="Stop the agent" hidden>Stop</button>
-		</div>
-		<div class="row">
-			<button id="toggle-spec-btn" class="link-btn">+ Specification</button>
-			<span id="spec-indicator" class="muted small" hidden>Spec attached</span>
+		<div id="input-box">
+			<div id="context-row">
+				<span id="context-chip" class="chip" hidden><span data-icon="file"></span><span id="context-text"></span></span>
+				<span id="spec-chip" class="chip accent" hidden><span data-icon="check"></span>Spec attached</span>
+			</div>
+			<textarea id="instruction-input" rows="1" placeholder="Ask the agent or describe what to test"></textarea>
+			<div id="input-actions">
+				<button id="toggle-spec-btn" class="pill-btn" title="Add a specification"><span data-icon="plus"></span>Spec</button>
+				<span class="spacer"></span>
+				<span id="hint" class="muted small">Enter to send · Shift+Enter for a new line</span>
+				<button id="send-btn" class="round-btn" title="Send" aria-label="Send" disabled><span data-icon="send"></span></button>
+				<button id="stop-btn" class="round-btn stop" title="Stop the agent" aria-label="Stop" hidden><span data-icon="stop"></span></button>
+			</div>
 		</div>
 	</footer>
 
