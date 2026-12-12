@@ -5,6 +5,9 @@ import { ITestRunner, TestResult } from './ITestRunner';
 import { BaseRunner } from './BaseRunner';
 
 export class JavaRunner extends BaseRunner implements ITestRunner {
+    /** @param bundledLibDir folder with the JUnit 4 jars shipped with the extension */
+    constructor(private readonly bundledLibDir?: string) { super(); }
+
     async run(code: string, workspaceRoot: string): Promise<TestResult> {
         // 1. Extract class name
         const match = code.match(/class\s+(\w+)/);
@@ -68,6 +71,14 @@ export class JavaRunner extends BaseRunner implements ITestRunner {
             }
         }
 
+        // Fall back to the JUnit 4 + Hamcrest jars shipped with the extension, so tests
+        // run without any setup in projects that do not provide JUnit themselves.
+        if (this.bundledLibDir && fs.existsSync(this.bundledLibDir)) {
+            for (const jar of fs.readdirSync(this.bundledLibDir).filter(f => f.endsWith('.jar'))) {
+                classpath += path.delimiter + path.join(this.bundledLibDir, jar);
+            }
+        }
+
         // Add Project Source to Classpath (so Test can see Source)
         const srcMain = path.join(root, 'src', 'main', 'java');
         if (fs.existsSync(srcMain)) {
@@ -85,7 +96,7 @@ export class JavaRunner extends BaseRunner implements ITestRunner {
             return {
                 passed: false,
                 stdout: compileRes.stdout,
-                stderr: `Compilation Failed:\n${compileRes.stderr}\n\nNote: Ensure JUnit jars are in 'lib' or CLASSPATH.`
+                stderr: `Compilation Failed:\n${compileRes.stderr}`
             };
         }
 

@@ -1,4 +1,5 @@
 from services.agent_service import build_agent_app
+from services.agent_events import describe_update
 from schemas import SelectionRange
 from langchain_core.messages import HumanMessage, AIMessage
 from core.languages.factory import LanguageFactory
@@ -6,7 +7,44 @@ import re
 
 class TestGenerationService:
     @staticmethod
-    def generate_tests(
+    def generate_tests(**kwargs):
+        """Run the agent to completion and return the structured result."""
+        try:
+            strategy, initial_state = TestGenerationService._prepare(**kwargs)
+        except ValueError as e:
+            return {"error": str(e)}
+        print("--- Executing Agent ---")
+        final_state = build_agent_app(kwargs.get("api_key")).invoke(initial_state)
+        return TestGenerationService._build_result(final_state, strategy, kwargs.get("file_path"))
+
+    @staticmethod
+    def stream_tests(**kwargs):
+        """Run the agent and yield progress events, then a final `result` event.
+
+        Takes the same arguments as generate_tests. Events are plain dicts:
+        {"type": "step", "kind", "title", "detail"?}, {"type": "result", ...}
+        or {"type": "error", "message"}.
+        """
+        try:
+            strategy, initial_state = TestGenerationService._prepare(**kwargs)
+        except ValueError as e:
+            yield {"type": "error", "message": str(e)}
+            return
+        yield {"type": "step", "kind": "start", "title": "Agent started"}
+        state = dict(initial_state)
+        agent_app = build_agent_app(kwargs.get("api_key"))
+        for chunk in agent_app.stream(initial_state, stream_mode="updates"):
+            for node, update in chunk.items():
+                if not isinstance(update, dict):
+                    continue
+                for key, value in update.items():  # mirror LangGraph's reducers
+                    state[key] = state.get(key, []) + value if key == "messages" else value
+                yield from describe_update(node, update)
+        result = TestGenerationService._build_result(state, strategy, kwargs.get("file_path"))
+        yield {"type": "result", **result}
+
+    @staticmethod
+    def _prepare(
         file_content: str,
         selected_code: str,
         selection_range: SelectionRange,
@@ -28,8 +66,8 @@ class TestGenerationService:
             analysis = strategy.analyze_code(file_content)
             source_package = analysis.get("package")
             source_classes = analysis.get("classes", [])
-        except ValueError as e:
-            return {"error": str(e)}
+        except ValueError:
+            raise
 
         # 2. Build Prompt using Strategy
         has_context = (specification and len(specification.strip()) > 0) or (instruction and len(instruction.strip()) > 5)
@@ -106,10 +144,10 @@ class TestGenerationService:
             "interactive_questions": []
         }
 
-        print("--- Executing Agent ---")
-        agent_app = build_agent_app(api_key)
-        final_state = agent_app.invoke(initial_state)
-        
+        return strategy, initial_state
+
+    @staticmethod
+    def _build_result(final_state, strategy, file_path):
         # --- STRUCTURED EXTRACTION ---
         # Look for code, plan, or questions in the final state
         imports_and_setup = final_state.get("imports_and_setup", "")

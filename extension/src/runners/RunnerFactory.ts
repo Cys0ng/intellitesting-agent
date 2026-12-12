@@ -1,3 +1,4 @@
+import * as path from 'path';
 import { ITestRunner } from './ITestRunner';
 import { PythonRunner } from './PythonRunner';
 import { JavaRunner } from './JavaRunner';
@@ -9,6 +10,11 @@ export class RunnerFactory {
         // Register runners
         this.runners.set('python', new PythonRunner());
         this.runners.set('java', new JavaRunner());
+    }
+
+    /** Point runners at resources shipped with the extension (call once on activation). */
+    static configure(extensionPath: string) {
+        this.runners.set('java', new JavaRunner(path.join(extensionPath, 'lib')));
     }
 
     static getRunner(language: string): ITestRunner {

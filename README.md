@@ -57,15 +57,26 @@ flowchart LR
     E -- passes --> G[Return suite to IDE<br/>Run · Apply]
 ```
 
-- **Extension (TypeScript):** webview chat UI, file I/O, and local test execution through pluggable runners
-  (`RunnerFactory` → `JavaRunner` / `PythonRunner`).
+- **Extension (TypeScript):** a chat view in its own activity-bar panel that follows the VS Code theme, file I/O,
+  and local test execution through pluggable runners (`RunnerFactory` → `JavaRunner` / `PythonRunner`). JUnit 4 is
+  bundled, so Java tests run without any project setup. Conversations are kept per file and survive a reload.
 - **Backend (Python, FastAPI):** a **LangGraph** state machine around Gemini 2.5 Flash with tools to analyse
   source code, run tests and submit structured results. The loop is capped at 8 iterations.
+  `POST /generate_tests/stream` streams each step as NDJSON, so the IDE shows the agent's work as it happens.
 - **Language support** is a Strategy pattern (`core/languages/`): each language supplies its own code analysis,
   prompt template and test-path conventions, so adding a language does not touch the agent.
 - **Safety:** tests run in throw-away temp directories with timeouts; remote execution can be disabled on public
   deployments (`DISABLE_TEST_EXECUTION=true`) so code only runs on the developer's machine. Anonymous use is
   rate-limited; users can bring their own API key.
+
+## In the IDE
+
+- **Live agent timeline:** every step (analysing the code, running the tests, a failure and its fix) appears as
+  it happens, then folds into a one-line summary. A **Stop** button cancels the run.
+- **Review before anything is written:** each test is a card you can tick, edit and run on its own. Cards show
+  **passed / failed / error** from the local run, with the failure message and an **Ask agent to fix** button.
+- **Diff before apply:** *Apply* opens the proposed test file as a diff against the existing one (or as a new
+  file), and writes it only after you confirm.
 
 ## Screenshots
 
@@ -104,7 +115,12 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-CI runs the backend tests and the extension build on every push.
+```bash
+cd extension
+npm test                      # compiles, then runs the result-parser tests
+```
+
+CI runs both on every push.
 
 ## Project layout
 
@@ -117,7 +133,6 @@ docs/        Architecture diagram and screenshots
 
 ## Roadmap
 
-- Stream the agent's intermediate steps to the UI
 - More languages (JavaScript/TypeScript with Jest)
 - Symbolic execution / constraint solving to reach branches that search-based generation misses
 - Publish to the VS Code Marketplace

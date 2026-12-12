@@ -28,7 +28,7 @@ export class PythonRunner extends BaseRunner implements ITestRunner {
 
             // Execute
             // -p no:cacheprovider prevents .pytest_cache creation for this temp file
-            const command = `${pytestCmd} "${tempFilePath}" -p no:cacheprovider`;
+            const command = `${pytestCmd} "${tempFilePath}" -p no:cacheprovider -rfE`;
             return await this.execCommand(command, workspaceRoot);
 
         } catch (error: any) {

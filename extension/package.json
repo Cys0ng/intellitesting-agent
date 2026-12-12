@@ -19,6 +19,7 @@
     "Other"
   ],
   "activationEvents": [
+    "onView:intellitesting.chat",
     "onCommand:extension.generateUnitTests",
     "onCommand:extension.showTestingChat"
   ],
@@ -33,11 +34,29 @@
       },
       {
         "command": "extension.showTestingChat",
-        "title": "Show Chat History",
+        "title": "Show Chat",
         "category": "IntelliTesting",
         "icon": "$(comment-discussion)"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "intellitesting",
+          "title": "IntelliTesting",
+          "icon": "media/beaker.svg"
+        }
+      ]
+    },
+    "views": {
+      "intellitesting": [
+        {
+          "type": "webview",
+          "id": "intellitesting.chat",
+          "name": "Agent"
+        }
+      ]
+    },
     "menus": {
       "editor/title": [
         {
@@ -63,22 +82,12 @@
         "intellitesting.backendUrl": {
           "type": "string",
           "default": "https://intellitesting-backend-489299415304.europe-west1.run.app",
-          "description": "Base URL of the AI backend API (e.g., http://127.0.0.1:8000). The '/generate_tests' path will be appended automatically."
-        },
-        "intellitesting.testExecutionCommand": {
-          "type": "string",
-          "default": "npm test",
-          "description": "The command line to execute tests (e.g., 'pytest', 'mvn test', 'npm test')."
-        },
-        "intellitesting.projectTestPath": {
-          "type": "string",
-          "default": "src/tests",
-          "description": "Default path where the generated test files will be saved."
+          "description": "Base URL of the IntelliTesting backend (e.g. http://127.0.0.1:8000). Progress is streamed from '/generate_tests/stream'; older backends without it fall back to '/generate_tests'."
         },
         "intellitesting.testFramework": {
           "type": "string",
           "default": "junit",
-          "description": "The testing framework to use (e.g., 'pytest', 'jest', 'mocha'). Set to 'auto' for automatic detection."
+          "description": "Test framework to generate for: 'junit' (JUnit 4) for Java, 'pytest' for Python."
         },
         "intellitesting.geminiApiKey": {
           "type": "string",
@@ -92,7 +101,8 @@
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "lint": "eslint src --ext ts"
+    "lint": "eslint src --ext ts",
+    "test": "npm run compile && node --test out/test/results.test.js"
   },
   "devDependencies": {
     "@types/vscode": "^1.83.0",
