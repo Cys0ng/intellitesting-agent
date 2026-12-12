@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node / VS Code extension
+node_modules/
+extension/out/
+*.vsix
+.vscode-test/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.DS_Store
