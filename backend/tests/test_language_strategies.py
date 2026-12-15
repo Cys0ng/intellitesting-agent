@@ -47,7 +47,8 @@ def test_python_analysis_reports_syntax_errors():
     [
         ("src/main/java/com/acme/Calc.java", "src/test/java/com/acme/CalcTest.java"),
         ("app/src/main/Util.java", "app/src/test/UtilTest.java"),
-        ("Calc.java", "src/test/java/CalcTest.java"),
+        ("Calc.java", "CalcTest.java"),
+        ("examples/java/Calc.java", "examples/java/CalcTest.java"),
         (None, "src/test/java/TestGenerated.java"),
     ],
 )

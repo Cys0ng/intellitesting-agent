@@ -27,7 +27,7 @@ def test_plan_and_submit_report_counts():
     plan = AIMessage(content="", tool_calls=[call("submit_test_plan", {"plan_cases": [{}, {}, {}]})])
     final = AIMessage(content="", tool_calls=[call("submit_final_result", {"test_cases": [{}]})])
     assert "3 scenarios" in describe_update("agent", {"messages": [plan]})[0]["title"]
-    assert "1 verified test case" in describe_update("agent", {"messages": [final]})[0]["title"]
+    assert "Submitting 1 test case" in describe_update("agent", {"messages": [final]})[0]["title"]
 
 
 def test_failed_sandbox_run_includes_error_detail():

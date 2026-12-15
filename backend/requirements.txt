@@ -4,6 +4,6 @@ pydantic
 langchain
 langchain-core
 python-dotenv
-langchain-google-genai
+langchain-deepseek
 langgraph
 langchain-community

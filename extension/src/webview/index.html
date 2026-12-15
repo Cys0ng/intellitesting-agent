@@ -22,6 +22,11 @@
 			<div class="hero-logo"><span data-icon="sparkle"></span></div>
 			<h1>Tests that check what your code <em>should</em> do</h1>
 			<p class="muted">Select a method in the editor and run <strong>Generate Unit Tests</strong>. The agent works in the open, and nothing is written until you approve it.</p>
+			<div class="suggestions">
+				<button class="suggestion" id="sg-generate"><span class="sg-icon" data-icon="sparkle"></span><span class="sg-text"><strong>Generate tests for the selection</strong><small>Select a method in the editor first</small></span></button>
+				<button class="suggestion" id="sg-spec"><span class="sg-icon" data-icon="spec"></span><span class="sg-text"><strong>Attach a specification</strong><small>Tests then check the requirements, not just the code</small></span></button>
+			</div>
+			<div class="how-title muted small">How it works</div>
 			<ol class="how">
 				<li><span class="how-icon" data-icon="cursor"></span><div><strong>Select code</strong><span>Right-click a selection, or use the beaker in the editor toolbar.</span></div></li>
 				<li><span class="how-icon" data-icon="spec"></span><div><strong>Add a spec (optional)</strong><span>Requirements become the test oracle, so bugs show up as failures.</span></div></li>

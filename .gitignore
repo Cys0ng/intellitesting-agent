@@ -15,6 +15,9 @@ extension/out/
 .env.*
 !.env.example
 
+# Local run logs (backend + extension dev host)
+logs/
+
 # IDE
 .idea/
 .DS_Store

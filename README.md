@@ -8,10 +8,14 @@
 ![LangGraph](https://img.shields.io/badge/LangGraph-agent-1C3C3C)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-<!-- TODO: replace with a ~30s screen recording: select a method → agent asks a question → run tests → apply -->
 <p align="center">
-  <img src="docs/images/demo.gif" alt="IntelliTesting demo (coming soon)" width="800">
+  <img src="docs/images/demo.gif" alt="IntelliTesting demo: plan, generate and run tests, then catch a bug with a specification" width="800">
 </p>
+<p align="center"><sub>
+  Select a class → review the proposed test plan → 25 generated tests pass locally → attach the spec →
+  2 tests fail because the code charges shipping at exactly 50.00. Waiting for the model is sped up 4×;
+  <a href="docs/images/demo.mp4">sharper MP4</a>.
+</sub></p>
 
 ---
 
@@ -27,6 +31,11 @@ IntelliTesting treats the **specification** as the source of truth:
 - No spec? It surfaces its assumptions as a **reviewable test plan** and asks about ambiguous cases before
   writing any code.
 - Every generated suite is **compiled and executed in a sandbox** by the agent itself, and repaired until it runs.
+  The agent cannot hand over tests it has not run.
+
+The demo above is [`examples/java/CheckoutCalculator.java`](examples/java/CheckoutCalculator.java), which has a planted bug:
+free shipping uses `> 50` where its [specification](examples/java/checkout-spec.md) says "50.00 or more".
+Tests generated from the code alone all pass; with the spec attached, the two boundary tests fail and the agent names the bug.
 
 ## Results
 
@@ -54,14 +63,19 @@ flowchart LR
     C --> E[Run tests in sandbox]
     E -- compile / runtime error --> F[Agent diagnoses & fixes]
     F --> E
+    E -- passes, spec given --> H[Re-check every expected value<br/>against the spec, rule by rule]
+    H -- value was wrong --> F
+    H -- matches --> G
     E -- passes --> G[Return suite to IDE<br/>Run · Apply]
 ```
 
 - **Extension (TypeScript):** a chat view in its own activity-bar panel that follows the VS Code theme, file I/O,
   and local test execution through pluggable runners (`RunnerFactory` → `JavaRunner` / `PythonRunner`). JUnit 4 is
   bundled, so Java tests run without any project setup. Conversations are kept per file and survive a reload.
-- **Backend (Python, FastAPI):** a **LangGraph** state machine around Gemini 2.5 Flash with tools to analyse
+- **Backend (Python, FastAPI):** a **LangGraph** state machine around DeepSeek Flash (any DeepSeek model with tool calls, set by `DEEPSEEK_MODEL`) with tools to analyse
   source code, run tests and submit structured results. The loop is capped at 8 iterations.
+  Guard rails keep it honest: a submission without a sandbox run is sent back, a run that fails exactly like the
+  previous one makes the agent change approach, and a text-only answer is sent back once instead of ending the run empty.
   `POST /generate_tests/stream` streams each step as NDJSON, so the IDE shows the agent's work as it happens.
 - **Language support** is a Strategy pattern (`core/languages/`): each language supplies its own code analysis,
   prompt template and test-path conventions, so adding a language does not touch the agent.
@@ -73,25 +87,30 @@ flowchart LR
 
 - **Live agent timeline:** every step (analysing the code, running the tests, a failure and its fix) appears as
   it happens, then folds into a one-line summary. A **Stop** button cancels the run.
-- **Review before anything is written:** each test is a card you can tick, edit and run on its own. Cards show
-  **passed / failed / error** from the local run, with the failure message and an **Ask agent to fix** button.
+- **Test plan as cards, one per page:** each scenario shows its kind (happy path, boundary, error), the inputs
+  (*Given*), the expected result (*Expect*) and why it matters. Edit any value or untick a scenario, then
+  generate only what you approved.
+- **Test cards:** one test per page with its intent, expected behaviour and code. After a local run the card
+  shows **passed / failed / error**; a failure shows **Expected vs Actual** side by side, the full output, and an
+  **Ask agent to fix** button. With a spec attached, a failure reads **Code differs from the spec**. The pass/fail
+  chips filter the list, and the view jumps to the first failure.
 - **Diff before apply:** *Apply* opens the proposed test file as a diff against the existing one (or as a new
   file), and writes it only after you confirm.
 
 ## Screenshots
 
-| Interactive mode | Spec-driven generation | Sandbox execution |
+| Test plan (no spec) | Generated tests, run locally | Spec attached: bug found |
 | --- | --- | --- |
-| ![Interactive mode](docs/images/interactive-mode.png) | ![Spec-driven](docs/images/spec-driven.png) | ![Execution](docs/images/execution.png) |
+| ![Test plan card](docs/images/interactive-mode.png) | ![Passing test card](docs/images/execution.png) | ![Failing test card: code differs from the spec](docs/images/spec-driven.png) |
 
 ## Getting started
 
-**Requirements:** Python 3.11+, Node.js 18+, a JDK (for Java tests) and a [Gemini API key](https://aistudio.google.com/apikey).
+**Requirements:** Python 3.11+, Node.js 18+, a JDK (for Java tests) and a [DeepSeek API key](https://platform.deepseek.com/api_keys).
 
 ```bash
 # 1. Backend
 cd backend
-cp .env.example .env          # add your GEMINI_API_KEY
+cp .env.example .env          # add your DEEPSEEK_API_KEY (never commit .env)
 pip install -r requirements.txt
 uvicorn main:app --reload     # http://127.0.0.1:8000
 
@@ -102,10 +121,18 @@ npm run compile
 code .                        # then press F5 to launch an Extension Development Host
 ```
 
-In the Extension Development Host, set **IntelliTesting › Backend Url** to `http://127.0.0.1:8000`, open a Java
-or Python file, select a method and click the **beaker** icon. Try it on [`examples/java/Problem10.java`](examples/java).
+In the Extension Development Host, set **IntelliTesting › Backend Url** to `http://127.0.0.1:8000` (and, if the
+backend has no key of its own, **IntelliTesting › Deepseek Api Key**), open a Java or Python file, select a method
+and click the **beaker** icon. Try it on [`examples/java/CheckoutCalculator.java`](examples), with and without its specification.
 
 Run with Docker instead: `docker build -t intellitesting-backend backend && docker run -p 8000:8000 --env-file backend/.env intellitesting-backend`.
+
+### Run logs (local development)
+
+Every agent run is written to `logs/backend/<time>-<id>.jsonl`: the prompt, each model reply with its timing and
+token usage, every tool call with its result (including compiler and JUnit output), and the final result. The
+extension, when launched with F5, writes its requests, responses and local test runs to `logs/extension/<date>.jsonl`.
+`logs/` is git-ignored; set `RUN_LOG=false` in `backend/.env` to turn backend logging off.
 
 ## Tests
 
@@ -127,8 +154,8 @@ CI runs both on every push.
 ```
 backend/     FastAPI app, LangGraph agent, language strategies, sandbox runner, tests
 extension/   VS Code extension (TypeScript) and webview UI
-examples/    Benchmark program used for the coverage evaluation
-docs/        Architecture diagram and screenshots
+examples/    Demo program with a specification, and the benchmark used for the coverage evaluation
+docs/        Architecture diagram, screenshots and the demo recording
 ```
 
 ## Roadmap

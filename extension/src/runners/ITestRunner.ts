@@ -5,5 +5,6 @@ export interface TestResult {
 }
 
 export interface ITestRunner {
-    run(code: string, workspaceRoot: string): Promise<TestResult>;
+    /** @param sourceFile absolute path of the code under test, compiled alongside the tests where needed */
+    run(code: string, workspaceRoot: string, sourceFile?: string): Promise<TestResult>;
 }

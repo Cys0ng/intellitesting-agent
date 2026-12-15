@@ -8,7 +8,7 @@ export class JavaRunner extends BaseRunner implements ITestRunner {
     /** @param bundledLibDir folder with the JUnit 4 jars shipped with the extension */
     constructor(private readonly bundledLibDir?: string) { super(); }
 
-    async run(code: string, workspaceRoot: string): Promise<TestResult> {
+    async run(code: string, workspaceRoot: string, sourceFile?: string): Promise<TestResult> {
         // 1. Extract class name
         const match = code.match(/class\s+(\w+)/);
         if (!match) {
@@ -41,7 +41,10 @@ export class JavaRunner extends BaseRunner implements ITestRunner {
             // BUT, for the demo "Calculator", manual is fine.
             
             // Strategy 2: Manual javac + java (Isolated)
-            return await this.runManualJavaIsolated(workspaceRoot, tempFilePath, className, packageName, runTempDir);
+            // Compile the class under test too: outside a Maven layout its folder rarely matches its package.
+            const extraSources = sourceFile && sourceFile.endsWith('.java') && fs.existsSync(sourceFile)
+                && path.basename(sourceFile) !== `${className}.java` ? [sourceFile] : [];
+            return await this.runManualJavaIsolated(workspaceRoot, tempFilePath, className, packageName, runTempDir, extraSources);
 
         } catch (error: any) {
              return { passed: false, stdout: "", stderr: error.message };
@@ -55,7 +58,7 @@ export class JavaRunner extends BaseRunner implements ITestRunner {
         }
     }
 
-    private async runManualJavaIsolated(root: string, sourcePath: string, className: string, packageName: string, tempRunDir: string): Promise<TestResult> {
+    private async runManualJavaIsolated(root: string, sourcePath: string, className: string, packageName: string, tempRunDir: string, extraSources: string[] = []): Promise<TestResult> {
         // Construct Classpath
         let classpath = ".";
         if (process.env.CLASSPATH) {
@@ -89,7 +92,8 @@ export class JavaRunner extends BaseRunner implements ITestRunner {
 
         // 1. Compile
         // Output .class files to the SAME temp dir
-        const compileCmd = `javac -d "${tempRunDir}" -cp "${classpath}" "${sourcePath}"`;
+        const inputs = [sourcePath, ...extraSources].map(f => `"${f}"`).join(' ');
+        const compileCmd = `javac -encoding UTF-8 -d "${tempRunDir}" -cp "${classpath}" ${inputs}`;
         const compileRes = await this.execCommand(compileCmd, root);
         
         if (!compileRes.passed) {

@@ -27,6 +27,8 @@
 		search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
 		book: '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 1h13"/>',
 		dot: '<circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>',
+		target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
+		code: '<path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/>',
 		bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
 	};
 	function icon(name) {
@@ -208,6 +210,7 @@
 		if (!text && !spec) { return; }
 		if (state.busy) { toast('The agent is still working. Stop it first, or wait.', 'warning'); return; }
 		vscode.postMessage({ command: 'userMessage', text, specification: spec });
+		if (spec) { state.spec = spec; $('spec-chip').hidden = false; } // failures now read as spec mismatches
 		input.value = '';
 		specInput.value = '';
 		showSpec(false);
@@ -448,6 +451,66 @@
 		return { item, row, box, main, actions, detail };
 	}
 
+	// ----- card helpers -------------------------------------------------------------------------
+
+	const KINDS = {
+		happy: { label: 'Happy path', icon: 'check' },
+		boundary: { label: 'Boundary', icon: 'target' },
+		error: { label: 'Error case', icon: 'alert' },
+	};
+	/** The kind of a scenario: from the agent when it says, otherwise guessed from the wording. */
+	function kindOf(declared, text) {
+		const k = String(declared || '').toLowerCase();
+		if (KINDS[k]) { return k; }
+		const t = String(text || '').toLowerCase();
+		if (/reject|invalid|throw|exception|\bnull\b|negative|unknown|error|empty|illegal/.test(t)) { return 'error'; }
+		if (/bound|exact|minimum|maximum|threshold|limit|edge|zero|round|\bat\b \d/.test(t)) { return 'boundary'; }
+		return 'happy';
+	}
+	function kindPill(kind) {
+		const pill = el('span', 'kind-pill ' + kind);
+		pill.append(icon(KINDS[kind].icon), KINDS[kind].label);
+		return pill;
+	}
+	/** testFreeShipping_ExactlyFifty -> "Free shipping · exactly fifty" */
+	function humanize(id) {
+		const parts = String(id || '').replace(/^test_?/i, '').split('_').filter(Boolean)
+			.map(p => p.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase());
+		const text = parts.join(' · ');
+		return text ? text[0].toUpperCase() + text.slice(1) : String(id || '');
+	}
+	function section(label, iconName) {
+		const s = el('div', 'card-section');
+		const h = el('div', 'card-label');
+		h.append(icon(iconName), label);
+		s.appendChild(h);
+		return s;
+	}
+
+	/** Previous / next buttons, a row of jump dots and a counter, used to page through long lists. */
+	function pager(label) {
+		const nav = el('div', 'pager');
+		const prev = button('icon-btn small pager-prev', icon('chevron'), () => {}, 'Previous ' + label);
+		const dots = el('div', 'pager-dots');
+		const next = button('icon-btn small', icon('chevron'), () => {}, 'Next ' + label);
+		const count = el('span', 'pager-count');
+		const bar = el('div', 'pager-bar');
+		const fill = el('div', 'pager-fill');
+		bar.appendChild(fill);
+		nav.append(bar, prev, dots, next, count);
+		return { nav, prev, dots, next, count, progress: f => { fill.style.width = Math.round(f * 100) + '%'; } };
+	}
+
+	/** Left / right arrow keys page through a panel, except while typing in it. */
+	function arrowKeys(panelEl, onPrev, onNext) {
+		panelEl.tabIndex = 0;
+		panelEl.addEventListener('keydown', e => {
+			if (e.target.isContentEditable || /INPUT|TEXTAREA/.test(e.target.tagName)) { return; }
+			if (e.key === 'ArrowLeft') { e.preventDefault(); onPrev(); }
+			if (e.key === 'ArrowRight') { e.preventDefault(); onNext(); }
+		});
+	}
+
 	// ----- proposed plan ----------------------------------------------------------------------
 
 	function renderPlan(container, plan) {
@@ -473,31 +536,75 @@
 
 		plan.forEach(p => {
 			const s = itemShell(() => update());
-			s.main.appendChild(el('span', 'item-desc-strong', p.scenario));
-			s.main.firstChild.style.fontWeight = '500';
-			s.main.appendChild(el('span', 'item-desc', 'Expect: ' + p.expected_output));
-			const kv = el('dl', 'kv');
-			const field = (label, value) => {
-				kv.appendChild(el('dt', null, label));
-				const dd = el('dd');
-				const v = el('span', 'editable', value);
+			const editable = (cls, text) => {
+				const v = el('div', 'editable ' + cls, text);
 				v.contentEditable = 'plaintext-only';
-				v.addEventListener('click', e => e.stopPropagation());
-				dd.appendChild(v);
-				kv.appendChild(dd);
+				v.spellcheck = false;
+				v.title = 'Click to edit';
 				return v;
 			};
-			const scenario = field('Scenario', p.scenario);
-			const inputs = field('Inputs', p.inputs);
-			const expected = field('Expected', p.expected_output);
-			scenario.addEventListener('input', () => { s.main.firstChild.textContent = scenario.textContent; });
-			expected.addEventListener('input', () => { s.main.lastChild.textContent = 'Expect: ' + expected.textContent; });
-			s.detail.appendChild(kv);
-			s.detail.appendChild(el('div', 'muted small', 'Click a value to edit it before generating.'));
+			const kind = kindOf(p.category, p.scenario + ' ' + p.expected_output);
+			s.item.classList.add('kind-' + kind);
+			s.main.appendChild(kindPill(kind));
+			const scenario = editable('card-title', p.scenario);
+			s.main.appendChild(scenario);
+
+			// Given -> Expect, drawn as a small flow.
+			const flow = el('div', 'flow');
+			const given = el('div', 'flow-box');
+			const givenHead = el('div', 'card-label');
+			givenHead.append(icon('list'), 'Given');
+			const inputs = editable('flow-value inputs', String(p.inputs || '').split(/\s*;\s*|\s*,\s+(?=\w+\s*=)/).filter(Boolean).join('\n') || '—');
+			given.append(givenHead, inputs);
+			const arrow = el('div', 'flow-arrow');
+			arrow.appendChild(icon('chevron'));
+			const expect = el('div', 'flow-box expect');
+			const expectHead = el('div', 'card-label');
+			expectHead.append(icon('target'), 'Expect');
+			const expected = editable('flow-value', p.expected_output);
+			expect.append(expectHead, expected);
+			flow.append(given, arrow, expect);
+			s.detail.appendChild(flow);
+
+			if (p.rationale) {
+				const why = el('div', 'why');
+				why.append(icon('bulb'), el('span', null, p.rationale));
+				s.detail.appendChild(why);
+			}
+			s.detail.appendChild(el('div', 'muted small hint', 'Click any value to edit it. Untick a scenario to leave it out.'));
 			parts.list.appendChild(s.item);
-			items.push(Object.assign(s, { scenario, inputs, expected }));
+			items.push(Object.assign(s, {
+				scenario,
+				inputs: { get textContent() { return inputs.textContent.split(/\n+/).map(x => x.trim()).filter(Boolean).join('; '); } },
+				expected,
+			}));
 		});
 		update();
+
+		// One scenario card at a time, the same way as generated tests.
+		if (items.length > 0) {
+			let page = 0;
+			const nav = pager('scenario');
+			items.forEach(it => { it.item.classList.add('card', 'open'); it.row.onclick = null; });
+			parts.list.classList.add('deck');
+			const go = i => {
+				page = Math.max(0, Math.min(items.length - 1, i));
+				items.forEach((it, k) => { it.item.hidden = k !== page; });
+				nav.dots.hidden = items.length > 60;
+				nav.dots.replaceChildren(...items.map((it, k) =>
+					button('pager-dot' + (it.box.checked ? '' : ' off') + (k === page ? ' active' : ''), [], () => go(k), it.scenario.textContent)));
+				nav.count.textContent = (page + 1) + ' / ' + items.length;
+				nav.progress((page + 1) / items.length);
+				nav.prev.disabled = page === 0;
+				nav.next.disabled = page === items.length - 1;
+			};
+			items.forEach(it => it.box.addEventListener('change', () => go(page)));
+			nav.prev.onclick = () => go(page - 1);
+			nav.next.onclick = () => go(page + 1);
+			arrowKeys(parts.p, () => go(page - 1), () => go(page + 1));
+			parts.list.after(nav.nav);
+			go(0);
+		}
 		container.appendChild(parts.p);
 	}
 
@@ -515,8 +622,22 @@
 		if (language === 'python') {
 			return head + '\n\n\n' + bodies.map(b => b.trimEnd()).join('\n\n\n') + '\n';
 		}
-		if (head.endsWith('}')) { head = head.slice(0, -1).trimEnd(); }
+		// The setup should leave the class open, but models sometimes close it. Only drop a final
+		// brace that closes the class: a helper method at the end also ends with '}'.
+		if (head.endsWith('}') && braceDepth(head) <= 0) { head = head.slice(0, -1).trimEnd(); }
 		return head + '\n\n' + bodies.join('\n\n') + '\n}\n';
+	}
+
+	/** Open minus closed braces, ignoring those inside strings, chars and comments. */
+	function braceDepth(code) {
+		const stripped = code
+			.replace(/\/\*[\s\S]*?\*\//g, '')
+			.replace(/\/\/.*$/gm, '')
+			.replace(/"(?:\\.|[^"\\])*"/g, '""')
+			.replace(/'(?:\\.|[^'\\])*'/g, "''");
+		let depth = 0;
+		for (const ch of stripped) { if (ch === '{') { depth++; } else if (ch === '}') { depth--; } }
+		return depth;
 	}
 
 	function renderSuite(container, data, suggestedPath, language) {
@@ -542,16 +663,58 @@
 		}, 'Preview the test file as a diff, then save it');
 		parts.foot.append(runBtn, applyBtn);
 
+		// One test card at a time. The stat chips double as filters, and the dots jump to a test.
+		const view = { filter: 'all', current: null };
+		const FILTERS = {
+			all: () => true,
+			pass: t => t.status === 'pass',
+			fail: t => t.status === 'fail',
+			error: t => t.status === 'error',
+		};
+		const shown = () => tests.filter(FILTERS[view.filter]);
+		const nav = pager('test');
+		const show = t => {
+			if (!tests.length) { nav.nav.hidden = true; return; }
+			const list = shown();
+			if (!list.length) { view.filter = 'all'; return show(t); }
+			view.current = list.includes(t) ? t : list[0];
+			const i = list.indexOf(view.current);
+			tests.forEach(x => { x.item.hidden = x !== view.current; });
+			nav.dots.hidden = list.length > 60;
+			nav.dots.replaceChildren(...list.map((x, k) => {
+				const d = button('pager-dot ' + x.status + (k === i ? ' active' : ''), [], () => show(x), x.name);
+				return d;
+			}));
+			nav.count.textContent = (i + 1) + ' / ' + list.length;
+			nav.progress((i + 1) / list.length);
+			nav.prev.disabled = i === 0;
+			nav.next.disabled = i === list.length - 1;
+		};
+		const step = d => { const list = shown(); show(list[list.indexOf(view.current) + d] || view.current); };
+		nav.prev.onclick = () => step(-1);
+		nav.next.onclick = () => step(1);
+		arrowKeys(parts.p, () => step(-1), () => step(1));
+
 		const refreshStats = () => {
 			const c = { pass: 0, fail: 0, error: 0, running: 0 };
 			tests.forEach(t => { if (c[t.status] !== undefined) { c[t.status]++; } });
+			if (view.filter !== 'all' && !c[view.filter]) { view.filter = 'all'; }
 			parts.stats.replaceChildren();
-			const stat = (cls, ic, text) => { const s = el('span', 'stat ' + cls); if (ic) { s.appendChild(icon(ic)); } s.append(text); parts.stats.appendChild(s); };
-			stat('', 'flask', plural(tests.length, 'test'));
+			const stat = (cls, ic, text, filter) => {
+				const s = filter ? button('stat filter ' + cls + (view.filter === filter ? ' active' : ''), [], () => {
+					view.filter = view.filter === filter && filter !== 'all' ? 'all' : filter;
+					refreshStats();
+				}, filter === 'all' ? 'Show all tests' : 'Show only these') : el('span', 'stat ' + cls);
+				if (ic) { s.appendChild(icon(ic)); }
+				s.append(text);
+				parts.stats.appendChild(s);
+			};
+			stat('', 'flask', plural(tests.length, 'test'), 'all');
 			if (c.running) { stat('', null, c.running + ' running'); }
-			if (c.pass) { stat('pass', 'check', c.pass + ' passed'); }
-			if (c.fail) { stat('fail', 'x', c.fail + ' failed'); }
-			if (c.error) { stat('error', 'alert', c.error + ' error'); }
+			if (c.pass) { stat('pass', 'check', c.pass + ' passed', 'pass'); }
+			if (c.fail) { stat('fail', 'x', c.fail + ' failed', 'fail'); }
+			if (c.error) { stat('error', 'alert', c.error + ' error', 'error'); }
+			if (view.current) { show(view.current); }
 		};
 		const update = wireSelectAll(parts, tests, 'test', k => {
 			runBtn.disabled = applyBtn.disabled = k === 0;
@@ -560,11 +723,25 @@
 
 		(data.test_cases || []).forEach(tc => {
 			const t = testItem(tc, language, () => update(), () => run([t]), refreshStats);
+			t.item.classList.add('card', 'open');
+			t.row.onclick = null;
 			tests.push(t);
 			parts.list.appendChild(t.item);
 		});
-		suites[suiteId] = { tests };
+		parts.list.classList.add('deck');
+		parts.list.after(nav.nav);
+		suites[suiteId] = {
+			tests,
+			// After a run, open the first failing test so the problem is in view.
+			onResults: () => {
+				const bad = tests.find(t => t.status === 'fail' || t.status === 'error');
+				if (bad && !FILTERS[view.filter](bad)) { view.filter = 'all'; }
+				refreshStats();
+				if (bad) { show(bad); }
+			},
+		};
 		update();
+		show(tests[0]);
 		refreshStats();
 		container.appendChild(parts.p);
 	}
@@ -575,23 +752,30 @@
 		t.statusEl = el('span', 'status idle');
 		t.statusEl.title = 'Not run yet';
 		s.row.insertBefore(t.statusEl, s.main);
-		s.main.appendChild(el('span', 'item-name', tc.id));
-		if (tc.intent) { s.main.appendChild(el('span', 'item-desc', tc.intent)); }
-		s.actions.appendChild(button('icon-btn small', icon('play'), onRun, 'Run this test'));
+		const kind = kindOf('', tc.id + ' ' + (tc.intent || '') + ' ' + (tc.expected_behavior || ''));
+		s.item.classList.add('kind-' + kind);
+		const tags = el('div', 'card-tags');
+		t.statusText = el('span', 'status-text idle', 'Not run yet');
+		tags.append(kindPill(kind), t.statusText);
+		s.main.append(tags, el('div', 'card-title', humanize(tc.id)), el('span', 'item-name', tc.id));
+		s.actions.appendChild(button('btn secondary small', [icon('play'), 'Run'], onRun, 'Run this test'));
 
+		if (tc.intent) { s.detail.appendChild(el('p', 'card-intent', tc.intent)); }
 		if (tc.expected_behavior) {
-			const kv = el('dl', 'kv');
-			kv.appendChild(el('dt', null, 'Expects'));
-			const dd = el('dd');
-			renderMarkdown(dd, tc.expected_behavior);
-			kv.appendChild(dd);
-			s.detail.appendChild(kv);
+			const exp = section('Expected behaviour', 'target');
+			exp.classList.add('callout');
+			const body = el('div');
+			renderMarkdown(body, tc.expected_behavior);
+			exp.appendChild(body);
+			s.detail.appendChild(exp);
 		}
-		t.block = codeBlock(tc.code, language, { editable: true, label: hljsLanguage(language) === 'plaintext' ? 'test' : language });
-		s.detail.appendChild(t.block);
 		t.failure = el('div', 'failure');
 		t.failure.hidden = true;
 		s.detail.appendChild(t.failure);
+		const codeSec = section('Test code', 'code');
+		t.block = codeBlock(tc.code, language, { editable: true, label: hljsLanguage(language) === 'plaintext' ? 'test' : language });
+		codeSec.appendChild(t.block);
+		s.detail.appendChild(codeSec);
 
 		t.setStatus = (status, message) => {
 			t.status = status;
@@ -603,6 +787,8 @@
 			if (status === 'pass') { t.statusEl.appendChild(icon('check')); }
 			if (status === 'fail') { t.statusEl.appendChild(icon('x')); }
 			if (status === 'error') { t.statusEl.appendChild(icon('alert')); }
+			t.statusText.className = 'status-text ' + status;
+			t.statusText.textContent = { idle: 'Not run yet', running: 'Running…', pass: 'Passed', fail: 'Failed', error: 'Could not run' }[status] || '';
 
 			const bad = status === 'fail' || status === 'error';
 			t.failure.hidden = !bad;
@@ -610,11 +796,30 @@
 			t.failure.replaceChildren();
 			if (bad) {
 				const head = el('div', 'failure-head');
-				head.append(icon(status === 'fail' ? 'x' : 'alert'), el('span', 'spacer', status === 'fail' ? 'Test failed' : 'Could not compile or run'));
+				head.append(icon(status === 'fail' ? 'x' : 'alert'), el('span', 'spacer', status === 'fail' ? (state.spec ? 'Code differs from the spec' : 'Test failed') : 'Could not compile or run'));
 				head.appendChild(button('btn ghost small fix-btn', [icon('sparkle'), 'Ask agent to fix'],
 					() => askToFix(tc.id, status, message, t.block.code.textContent)));
-				t.failure.append(head, el('pre', null, (message || '').replace(/\t/g, '  ').trim() || 'No details reported.'));
-				t.item.classList.add('open');
+				const text = (message || '').replace(/\t/g, '  ').trim();
+				t.failure.appendChild(head);
+				// "expected:<62.50> but was:<67.49>" becomes a side-by-side comparison.
+				const cmp = /expected:?\s*<([\s\S]*?)>\s*but was:?\s*<([\s\S]*?)>/.exec(text)
+					|| /assert\s+(.+?)\s*==\s*(.+)$/m.exec(text);
+				if (cmp) {
+					const diff = el('div', 'diff');
+					const side = (cls, label, value) => {
+						const box = el('div', 'diff-side ' + cls);
+						box.append(el('span', 'diff-label', label), el('code', 'diff-value', value));
+						return box;
+					};
+					diff.append(side('want', 'Expected', cmp[1]), side('got', 'Actual', cmp[2]));
+					t.failure.appendChild(diff);
+				} else if (text) {
+					const first = text.split('\n').find(l => /error|exception|fail/i.test(l)) || text.split('\n')[0];
+					t.failure.appendChild(el('div', 'failure-line', first.replace(/^.*?[\\/]([^\\/]+\.\w+:\d+:)/, '$1')));
+				}
+				const more = el('details', 'trace');
+				more.append(el('summary', null, 'Full output'), el('pre', null, text || 'No details reported.'));
+				t.failure.appendChild(more);
 			}
 			onStatus();
 		};
@@ -662,6 +867,7 @@
 					const r = msg.results[t.name] || { status: 'error', message: 'No result was reported for this test.' };
 					t.setStatus(r.status, r.message);
 				});
+				if (suites[msg.suite] && suites[msg.suite].onResults) { suites[msg.suite].onResults(); }
 				break;
 			case 'toast': toast(msg.text, msg.level); break;
 		}
@@ -682,6 +888,8 @@
 	});
 	specBtn.onclick = () => showSpec(specPanel.hidden);
 	$('close-spec-btn').onclick = () => showSpec(false);
+	$('sg-generate').onclick = () => vscode.postMessage({ command: 'generateSelection' });
+	$('sg-spec').onclick = () => showSpec(true);
 	$('upload-btn').onclick = () => $('file-upload').click();
 	$('file-upload').onchange = e => {
 		const file = e.target.files[0];

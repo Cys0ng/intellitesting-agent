@@ -89,10 +89,10 @@
           "default": "junit",
           "description": "Test framework to generate for: 'junit' (JUnit 4) for Java, 'pytest' for Python."
         },
-        "intellitesting.geminiApiKey": {
+        "intellitesting.deepseekApiKey": {
           "type": "string",
           "default": "",
-          "description": "Your personal Gemini API key. If provided, requests bypass the daily rate limit. Get one free at https://aistudio.google.com/apikey"
+          "description": "Your personal DeepSeek API key. If provided, requests bypass the daily rate limit. Create one at https://platform.deepseek.com/api_keys"
         }
       }
     }

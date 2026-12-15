@@ -42,7 +42,7 @@ def describe_update(node: str, update: Any) -> List[Dict[str, Any]]:
         for msg in messages:
             tool_calls = getattr(msg, "tool_calls", None) or []
             content = getattr(msg, "content", "")
-            if isinstance(content, list):  # Gemini can return content parts
+            if isinstance(content, list):  # some models return content parts
                 content = " ".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
             if str(content).startswith("Error invoking LLM"):
                 events.append(_step("error", "The language model call failed", _short(content)))
@@ -62,7 +62,7 @@ def describe_update(node: str, update: Any) -> List[Dict[str, Any]]:
                     events.append(_step("plan", f"Proposing a test plan with {n} scenario{'s' if n != 1 else ''}"))
                 elif name == "submit_final_result":
                     n = len(args.get("test_cases") or [])
-                    events.append(_step("submit", f"Submitting {n} verified test case{'s' if n != 1 else ''}"))
+                    events.append(_step("submit", f"Submitting {n} test case{'s' if n != 1 else ''}"))
 
     elif node == "tools":
         for msg in messages:

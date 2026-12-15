@@ -16,7 +16,7 @@ export interface TestGenerationRequest {
 }
 
 export interface TestCase { id: string; intent?: string; expected_behavior?: string; code: string; }
-export interface PlanCase { scenario: string; inputs: string; expected_output: string; }
+export interface PlanCase { scenario: string; inputs: string; expected_output: string; category?: string; rationale?: string; }
 
 export interface TestGenerationResponse {
     status: string;
@@ -33,7 +33,7 @@ export interface AgentStep { kind: string; title: string; detail?: string; /** m
 
 function headers(apiKey?: string): Record<string, string> {
     const h: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (apiKey) { h['X-Gemini-Api-Key'] = apiKey; }
+    if (apiKey) { h['X-DeepSeek-Api-Key'] = apiKey; }
     return h;
 }
 

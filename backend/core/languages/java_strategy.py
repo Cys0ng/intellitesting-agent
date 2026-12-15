@@ -91,5 +91,5 @@ class JavaStrategy(LanguageStrategy):
         elif "src/main" in file_path:
             return file_path.replace("src/main", "src/test").replace(filename, test_filename)
             
-        # Fallback: create in src/test/java at root if unable to determine
-        return f"src/test/java/{test_filename}"
+        # No Maven/Gradle layout: keep the test next to the class it tests.
+        return f"{directory}/{test_filename}" if directory else test_filename

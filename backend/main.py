@@ -41,14 +41,14 @@ def check_rate_limit(ip: str) -> bool:
     return True
 
 def _authorise(raw_request: Request):
-    """Return the caller's own Gemini key, or rate-limit callers using the server key."""
-    user_api_key = raw_request.headers.get("X-Gemini-Api-Key")
+    """Return the caller's own DeepSeek key, or rate-limit callers using the server key."""
+    user_api_key = raw_request.headers.get("X-DeepSeek-Api-Key")
     if not user_api_key:
         client_ip = raw_request.client.host if raw_request.client else "unknown"
         if not check_rate_limit(client_ip):
             raise HTTPException(
                 status_code=429,
-                detail=f"Daily limit of {DAILY_LIMIT} requests reached. Provide your own Gemini API key in extension settings to remove this limit."
+                detail=f"Daily limit of {DAILY_LIMIT} requests reached. Provide your own DeepSeek API key in extension settings to remove this limit."
             )
     return user_api_key
 

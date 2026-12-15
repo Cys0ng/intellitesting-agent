@@ -40,6 +40,8 @@ class ProposedTestCase(BaseModel):
     scenario: str = Field(description="The description of the test scenario.")
     inputs: str = Field(description="A string representation of the inputs for the test case.")
     expected_output: str = Field(description="A string representation of the expected output.")
+    category: str = Field(default="", description="'happy', 'boundary' or 'error'.")
+    rationale: str = Field(default="", description="One sentence on why this scenario is worth testing.")
 
 class TestGenerationResponse(BaseModel):
     """

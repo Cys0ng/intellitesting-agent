@@ -4,6 +4,9 @@ from schemas import SelectionRange
 from langchain_core.messages import HumanMessage, AIMessage
 from core.languages.factory import LanguageFactory
 import re
+import os
+import json
+from core import run_log
 
 class TestGenerationService:
     @staticmethod
@@ -14,8 +17,14 @@ class TestGenerationService:
         except ValueError as e:
             return {"error": str(e)}
         print("--- Executing Agent ---")
-        final_state = build_agent_app(kwargs.get("api_key")).invoke(initial_state)
-        return TestGenerationService._build_result(final_state, strategy, kwargs.get("file_path"))
+        try:
+            final_state = build_agent_app(kwargs.get("api_key")).invoke(initial_state)
+        except Exception as e:
+            run_log.event(initial_state.get("log_path"), "run_error", error=repr(e))
+            raise
+        result = TestGenerationService._build_result(final_state, strategy, kwargs.get("file_path"))
+        run_log.event(initial_state.get("log_path"), "run_end", iterations=final_state.get("iterations"), result=result)
+        return result
 
     @staticmethod
     def stream_tests(**kwargs):
@@ -32,15 +41,21 @@ class TestGenerationService:
             return
         yield {"type": "step", "kind": "start", "title": "Agent started"}
         state = dict(initial_state)
+        log_path = initial_state.get("log_path")
         agent_app = build_agent_app(kwargs.get("api_key"))
-        for chunk in agent_app.stream(initial_state, stream_mode="updates"):
-            for node, update in chunk.items():
-                if not isinstance(update, dict):
-                    continue
-                for key, value in update.items():  # mirror LangGraph's reducers
-                    state[key] = state.get(key, []) + value if key == "messages" else value
-                yield from describe_update(node, update)
+        try:
+            for chunk in agent_app.stream(initial_state, stream_mode="updates"):
+                for node, update in chunk.items():
+                    if not isinstance(update, dict):
+                        continue
+                    for key, value in update.items():  # mirror LangGraph's reducers
+                        state[key] = state.get(key, []) + value if key == "messages" else value
+                    yield from describe_update(node, update)
+        except Exception as e:
+            run_log.event(log_path, "run_error", error=repr(e))
+            raise
         result = TestGenerationService._build_result(state, strategy, kwargs.get("file_path"))
+        run_log.event(log_path, "run_end", iterations=state.get("iterations"), result=result)
         yield {"type": "result", **result}
 
     @staticmethod
@@ -93,15 +108,33 @@ class TestGenerationService:
 
         if specification:
             spec_context = f"SPECIFICATION (Oracle - The Source of Truth):\n{specification}\n"
-            behavior_instruction = "- Oracle Mode: Follow the spec strictly. Prioritize spec over code logic."
+            behavior_instruction = """
+            - Oracle Mode: Follow the spec strictly. Prioritize spec over code logic.
+            - The code may contain bugs: that is what the spec is for. Never copy an expected value or
+              a boundary from the code, its comments, or tests written earlier in this chat (those were
+              derived from the code). Write at least one test per spec rule, and a test exactly on
+              every boundary the spec names ("X or more" needs a test at exactly X).
+            - Work out every expected value step by step from the spec (for money: each discount,
+              the shipping decision, tax, rounding) and write that calculation in `expected_behavior`.
+            - When a sandbox run fails, fix only compile errors and mistakes in the tests themselves.
+              When an assertion fails, first redo the calculation from the spec step by step: if you made
+              a mistake, fix the expected value and its explanation together.
+              If it still fails because the code disagrees with the spec, the code has a bug: keep
+              the spec's expected value, do not change it to match the code, and name the suspected bug
+              in your `explanation` when you call `submit_final_result`.
+            """
         else:
             spec_context = "NO SPECIFICATION PROVIDED."
             behavior_instruction = """
             - **Interactive Mode**: No specification provided. Your task is to propose a test plan.
             - **Action**: Call the `submit_test_plan` tool.
             - **`explanation`**: Briefly summarize the plan.
-            - **`plan_cases`**: Create a comprehensive list of test cases covering happy paths, edge cases, and invalid inputs, based on your analysis of the source code. Each case should be a dictionary with "scenario", "inputs", and "expected_output".
+            - **`plan_cases`**: Create a comprehensive list of test cases covering happy paths, edge cases, and invalid inputs, based on your analysis of the source code. Each case should be a dictionary with "scenario", "inputs", "expected_output", "category" ("happy", "boundary" or "error") and "rationale" (one sentence on why it matters). Write "inputs" as short `name = value` pairs separated by "; ".
             - **CRITICAL**: Do NOT call `submit_final_result` or generate any code yet.
+            - If the user then approves a plan and a generated test fails in the sandbox, the plan's
+              expected value was only an estimate: work out the real value from the source code and fix
+              the assertion, and update `expected_behavior` to match. If it still fails, delete that test
+              rather than retrying.
             """
         
         lang_specific_prompt = strategy.get_test_prompt_template()
@@ -126,7 +159,14 @@ class TestGenerationService:
                 if msg["role"] == "user":
                     initial_messages.append(HumanMessage(content=msg["content"]))
                 elif msg["role"] == "assistant":
-                    initial_messages.append(AIMessage(content=msg["content"]))
+                    initial_messages.append(AIMessage(content=TestGenerationService._history_text(msg["content"])))
+        if not (instruction and instruction.strip()) and specification:
+            # A spec attached with no message: check the earlier tests against it.
+            instruction = ("Check the code and any earlier tests against the attached specification. "
+                           "Earlier tests were derived from the code, so recompute every expected value from "
+                           "the specification. Write a test suite that follows the specification, run it with "
+                           "run_unit_tests, then call submit_final_result. Tests that fail because the code "
+                           "differs from the specification are the result the developer needs: keep them.")
         if instruction:
              initial_messages.append(HumanMessage(content=f"User Instruction: {instruction}"))
 
@@ -141,10 +181,44 @@ class TestGenerationService:
             "imports_and_setup": "",
             "test_cases": [],
             "proposed_plan": [],
-            "interactive_questions": []
+            "interactive_questions": [],
+            "has_spec": bool(specification and specification.strip()),
         }
+        initial_state["log_path"] = run_log.start(
+            file_path=file_path,
+            language=language,
+            framework=framework,
+            model=os.getenv("DEEPSEEK_MODEL") or "deepseek-flash",
+            instruction=instruction,
+            specification=specification,
+            selected_code=selected_code,
+            messages=[run_log.message_dict(m) for m in initial_messages],
+        )
 
         return strategy, initial_state
+
+    @staticmethod
+    def _history_text(content: str) -> str:
+        """Earlier test suites are stored as a JSON payload; replay them to the model as code.
+
+        Raw JSON in an assistant turn makes the model answer with more raw JSON instead of
+        calling a tool, so the run ends with no tests.
+        """
+        try:
+            payload = json.loads(content)
+        except (TypeError, ValueError):
+            return content
+        if not isinstance(payload, dict) or "test_cases" not in payload:
+            return content
+        cases = payload.get("test_cases") or []
+        parts = [f"Earlier I generated and submitted {len(cases)} test case(s) with submit_final_result:", "```"]
+        if payload.get("imports_and_setup"):
+            parts.append(str(payload["imports_and_setup"]).strip())
+        for case in cases:
+            parts.append(f"// {case.get('id', '')}: {case.get('intent', '')} | expected: {case.get('expected_behavior', '')}")
+            parts.append(str(case.get("code", "")).strip())
+        parts.append("```")
+        return "\n".join(parts)
 
     @staticmethod
     def _build_result(final_state, strategy, file_path):
@@ -161,7 +235,9 @@ class TestGenerationService:
             proposed_plan.append({
                 "scenario": str(case.get("scenario", "")),
                 "inputs": str(case.get("inputs", "")),
-                "expected_output": str(case.get("expected_output", ""))
+                "expected_output": str(case.get("expected_output", "")),
+                "category": str(case.get("category", "") or ""),
+                "rationale": str(case.get("rationale", "") or ""),
             })
 
         # Format questions for display

@@ -45,6 +45,10 @@ body {
 /* ----- icons ------------------------------------------------------------------------ */
 .icon { width: 16px; height: 16px; flex: none; display: block; }
 [data-icon] { display: inline-flex; align-items: center; justify-content: center; }
+/* Badges that hold an icon centre it; otherwise it sits in their top-left corner. */
+.logo, .hero-logo, .sg-icon, .how-icon, .avatar, .step-dot, .panel-icon {
+	display: inline-flex; align-items: center; justify-content: center;
+}
 
 /* ----- buttons ---------------------------------------------------------------------- */
 button { font: inherit; color: inherit; cursor: pointer; border: none; background: none; }
@@ -116,13 +120,27 @@ button:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
 	background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 #welcome > p { margin: 0 0 16px; }
-.how { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.how li {
-	display: flex; gap: 10px; align-items: flex-start;
-	padding: 10px; border-radius: var(--radius);
-	background: var(--surface-2);
-	border: 1px solid var(--border-soft);
+.suggestions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
+.suggestion {
+	display: flex; align-items: center; gap: 10px; width: 100%;
+	padding: 10px 12px; text-align: left;
+	border-radius: var(--radius);
+	border: 1px solid var(--border);
+	background: var(--surface);
+	transition: border-color 0.12s, background 0.12s, transform 0.1s;
 }
+.suggestion:hover { border-color: color-mix(in srgb, var(--brand-1) 55%, var(--border)); background: color-mix(in srgb, var(--brand-1) 7%, var(--surface)); }
+.suggestion:active { transform: scale(0.99); }
+.sg-icon {
+	width: 30px; height: 30px; border-radius: 8px; flex: none;
+	background: var(--brand); color: #fff;
+}
+.sg-icon .icon { width: 15px; height: 15px; }
+.sg-text { display: flex; flex-direction: column; min-width: 0; }
+.sg-text small { color: var(--muted); font-size: 0.88em; }
+.how-title { text-transform: uppercase; letter-spacing: 0.6px; font-size: 0.78em; margin-bottom: 6px; }
+.how { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.how li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 2px; }
 .how li div { display: flex; flex-direction: column; }
 .how li span:not(.how-icon) { color: var(--muted); font-size: 0.92em; }
 .how-icon {
@@ -381,6 +399,40 @@ code {
 }
 .fix-btn .icon { color: var(--brand-1); }
 
+/* ----- paging: one test card at a time, plans a page at a time --------------------- */
+.deck .item { border-bottom: none; }
+.deck .item-row { cursor: default; padding-top: 10px; }
+.deck .item-row:hover { background: none; }
+.deck .chev { display: none; }
+.deck .item-name { white-space: normal; overflow-wrap: anywhere; }
+.deck .item-desc { white-space: normal; }
+.deck .item { animation: card-in 0.16s ease-out; }
+@keyframes card-in { from { opacity: 0; transform: translateX(6px); } }
+.pager {
+	display: flex; align-items: center; gap: 6px;
+	padding: 6px 8px; border-top: 1px solid var(--border-soft);
+}
+.pager-prev .icon { transform: rotate(180deg); }
+.pager-dots { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.pager-dot {
+	width: 8px; height: 8px; padding: 0; border-radius: 50%;
+	background: var(--border); opacity: 0.7;
+	transition: transform 0.12s, opacity 0.12s;
+}
+.pager-dot:hover { opacity: 1; transform: scale(1.3); }
+.pager-dot.pass { background: var(--pass); }
+.pager-dot.fail { background: var(--fail); }
+.pager-dot.error { background: var(--warn); }
+.pager-dot.running { background: var(--muted); }
+.pager-dot.off { background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
+.pager-dot.active { opacity: 1; outline: 2px solid var(--focus); outline-offset: 1px; }
+.pager-count { color: var(--muted); font-size: 0.86em; font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; }
+.stat.filter { cursor: pointer; border: 1px solid transparent; font: inherit; font-size: 0.84em; font-weight: 600; }
+.stat.filter:hover { border-color: var(--border); }
+.stat.filter.active { border-color: currentColor; }
+.panel:focus { outline: none; }
+.panel:focus-visible { outline: 1px solid var(--focus); }
+
 /* chips */
 .chip {
 	display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
@@ -464,3 +516,84 @@ textarea::placeholder { color: var(--vscode-input-placeholderForeground, var(--m
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ----- rich cards: one scenario or test per page ----------------------------------- */
+.deck .item-row { align-items: flex-start; padding: 12px 12px 6px; gap: 10px; }
+.deck .item-row .check, .deck .item-row .status { margin-top: 2px; }
+.deck .item-main { gap: 4px; }
+.deck .item-actions { opacity: 1; }
+.deck .item-detail { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.card-title { font-size: 1.06em; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.deck .item-name { color: var(--muted); font-size: 0.84em; }
+.card-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.card-intent { margin: 0; color: var(--fg); line-height: 1.45; }
+.card-section { display: flex; flex-direction: column; gap: 6px; }
+.card-label {
+	display: flex; align-items: center; gap: 5px;
+	font-size: 0.78em; font-weight: 650; letter-spacing: 0.5px; text-transform: uppercase; color: var(--muted);
+}
+.card-label .icon { width: 12px; height: 12px; }
+.callout {
+	padding: 8px 10px; border-radius: var(--radius-s);
+	background: color-mix(in srgb, var(--brand-1) 8%, transparent);
+	border-left: 3px solid color-mix(in srgb, var(--brand-1) 70%, transparent);
+}
+.callout p { margin: 0; }
+
+.kind-pill {
+	display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+	height: 20px; padding: 0 8px; border-radius: 10px;
+	font-size: 0.78em; font-weight: 650;
+}
+.kind-pill .icon { width: 11px; height: 11px; }
+.kind-pill.happy { color: var(--pass); background: color-mix(in srgb, var(--pass) 14%, transparent); }
+.kind-pill.boundary { color: var(--brand-1); background: color-mix(in srgb, var(--brand-1) 16%, transparent); }
+.kind-pill.error { color: var(--fail); background: color-mix(in srgb, var(--fail) 14%, transparent); }
+.deck .item.kind-happy { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--pass) 70%, transparent); }
+.deck .item.kind-boundary { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--brand-1) 70%, transparent); }
+.deck .item.kind-error { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--fail) 70%, transparent); }
+
+.status-text { font-size: 0.8em; font-weight: 600; color: var(--muted); }
+.status-text.pass { color: var(--pass); }
+.status-text.fail { color: var(--fail); }
+.status-text.error { color: var(--warn); }
+
+.flow { display: flex; flex-direction: column; align-items: stretch; }
+.flow-box {
+	border: 1px solid var(--border); border-radius: var(--radius-s);
+	background: var(--surface-2); padding: 8px 10px;
+	display: flex; flex-direction: column; gap: 4px;
+}
+.flow-box.expect { border-color: color-mix(in srgb, var(--pass) 45%, transparent); background: color-mix(in srgb, var(--pass) 7%, transparent); }
+.flow-box.expect .card-label { color: var(--pass); }
+.flow-value { font-family: var(--mono); font-size: 0.92em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-box.expect .flow-value { font-weight: 600; }
+.flow-arrow { display: flex; justify-content: center; color: var(--muted); height: 18px; }
+.flow-arrow .icon { width: 14px; height: 14px; transform: rotate(90deg); }
+.why {
+	display: flex; gap: 6px; align-items: flex-start;
+	color: var(--muted); font-size: 0.9em; line-height: 1.4;
+}
+.why .icon { width: 13px; height: 13px; margin-top: 2px; color: var(--warn); }
+.deck .editable { margin: 0; padding: 1px 3px; }
+.hint { font-size: 0.82em; }
+
+.diff { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 10px 8px; }
+.diff-side { border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.diff-side.want { background: color-mix(in srgb, var(--pass) 13%, transparent); }
+.diff-side.got { background: color-mix(in srgb, var(--fail) 15%, transparent); }
+.diff-label { font-size: 0.76em; font-weight: 650; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+.diff-value { font-family: var(--mono); font-size: 1.05em; font-weight: 650; overflow-wrap: anywhere; background: none; padding: 0; }
+.diff-side.want .diff-value { color: var(--pass); }
+.diff-side.got .diff-value { color: var(--fail); }
+.failure-line { padding: 0 10px 8px; font-family: var(--mono); font-size: 0.86em; overflow-wrap: anywhere; }
+.trace { padding: 0 10px 8px; }
+.trace summary { cursor: pointer; color: var(--muted); font-size: 0.85em; }
+.trace pre { padding: 6px 0 0; }
+.failure { margin-top: 0; }
+
+.pager { position: relative; }
+.pager-bar { position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: transparent; }
+.pager-fill { height: 100%; width: 0; background: var(--brand); transition: width 0.2s ease-out; }
+.btn.small { height: 24px; padding: 0 8px; font-size: 0.9em; gap: 4px; }
+.deck .card-title.editable { margin-left: -3px; }

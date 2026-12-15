@@ -47,6 +47,28 @@ def test_stream_reports_fix_loop_and_final_result(monkeypatch):
     assert result["suggested_file_path"] == "src/test/java/com/acme/CalcTest.java"
 
 
+def test_stream_writes_a_run_log(monkeypatch, tmp_path):
+    case = {"id": "testAdd", "intent": "sum", "expected_behavior": "3", "code": "@Test public void testAdd() {}"}
+    chunks = [{"tools": {"messages": [], "imports_and_setup": "", "test_cases": [case]}}]
+    run(monkeypatch, chunks)
+    logs = list((tmp_path / "run-logs").glob("*.jsonl"))
+    assert len(logs) == 1
+    records = [json.loads(line) for line in logs[0].read_text(encoding="utf-8").splitlines()]
+    assert [r["event"] for r in records] == ["run_start", "run_end"]
+    assert records[0]["language"] == "java" and records[0]["messages"]
+    assert records[1]["result"]["test_cases"] == [case]
+
+
 def test_stream_rejects_unsupported_language(monkeypatch):
     events = run(monkeypatch, [], language="cobol")
     assert events == [{"type": "error", "message": "Unsupported language: cobol"}]
+
+
+def test_earlier_suite_is_replayed_as_code_not_json():
+    payload = json.dumps({"imports_and_setup": "import org.junit.Test;",
+                          "test_cases": [{"id": "testAdd", "intent": "sum", "expected_behavior": "3",
+                                          "code": "@Test public void testAdd() {}"}]})
+    text = tg.TestGenerationService._history_text(payload)
+    assert not text.lstrip().startswith("{")
+    assert "@Test public void testAdd() {}" in text and "testAdd: sum" in text
+    assert tg.TestGenerationService._history_text("### plain text") == "### plain text"

@@ -3,8 +3,10 @@ import { ChatViewProvider } from './chatView';
 import { SessionStore } from './sessions';
 import { ProposedContentProvider } from './apply';
 import { RunnerFactory } from './runners/RunnerFactory';
+import { configureDevLog } from './devlog';
 
 export function activate(context: vscode.ExtensionContext) {
+    configureDevLog(context);
     RunnerFactory.configure(context.extensionUri.fsPath);
 
     const chat = new ChatViewProvider(

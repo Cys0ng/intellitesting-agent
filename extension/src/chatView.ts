@@ -6,6 +6,7 @@ import { ChatEntry, Session, SessionStore, SourceContext } from './sessions';
 import { parseResults } from './results';
 import { RunnerFactory } from './runners/RunnerFactory';
 import { previewAndApply, ProposedContentProvider } from './apply';
+import { devLog } from './devlog';
 
 type ToWebview = { command: string; [key: string]: unknown };
 
@@ -64,7 +65,14 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             selectionRange: { start: editor.selection.start.line, end: editor.selection.end.line },
             languageId: editor.document.languageId,
         };
+        if (file !== this.currentFile) {
+            // The chat is not showing this file's conversation (e.g. a fresh window after F5):
+            // start a new one instead of bringing back, and sending, an old transcript.
+            // "Show Chat History" still opens a saved conversation on purpose.
+            await this.sessions.clear(file);
+        }
         const session = await this.sessions.update(file, s => { s.source = source; });
+        devLog('generate_selection', { file, freshSession: session.history.length === 0 });
         await this.show(file);
         if (session.history.length === 0) {
             await this.append(file, { role: 'system', content: `Generating tests for the selection in ${path.basename(file)} (${source.languageId})…` });
@@ -102,7 +110,16 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
                 }
                 this.render();
                 return;
+            case 'generateSelection': {
+                const editor = vscode.window.activeTextEditor ?? vscode.window.visibleTextEditors[0];
+                if (!editor) {
+                    this.post({ command: 'toast', level: 'warning', text: 'Open a file and select the code you want tests for.' });
+                    return;
+                }
+                return this.generateForSelection(editor);
+            }
             case 'applyTest':
+                devLog('apply', { path: msg.path, count: msg.count ?? 0, code: msg.code });
                 await previewAndApply(this.proposed, workspaceRoot(), msg.path, msg.code, msg.count ?? 0);
                 return;
             case 'runTests':
@@ -130,7 +147,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         const source = session.source!;
         const config = vscode.workspace.getConfiguration('intellitesting');
         const backendUrl = config.get<string>('backendUrl', 'http://127.0.0.1:8000');
-        const apiKey = config.get<string>('geminiApiKey', '') || undefined;
+        const apiKey = config.get<string>('deepseekApiKey', '') || undefined;
         const framework = config.get<string>('testFramework') || (source.languageId === 'python' ? 'pytest' : 'junit');
 
         const steps: AgentStep[] = [];
@@ -140,20 +157,22 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
 
         let response: TestGenerationResponse | undefined;
         let failure: string | undefined;
+        const request = {
+            file_content: readSource(file),
+            file_path: file,
+            selected_code: source.selectedCode,
+            selection_range: source.selectionRange,
+            language: source.languageId,
+            configuration: {},
+            framework,
+            instruction,
+            specification: session.spec || undefined,
+            // the new user message (if any) is sent as `instruction`, not as history
+            chat_history: SessionStore.backendHistory(session).slice(0, instruction ? -1 : undefined),
+        };
+        devLog('generate_request', { backendUrl, request: { ...request, file_content: `<${request.file_content.length} chars>` } });
         try {
-            response = await generateTests(backendUrl, {
-                file_content: readSource(file),
-                file_path: file,
-                selected_code: source.selectedCode,
-                selection_range: source.selectionRange,
-                language: source.languageId,
-                configuration: {},
-                framework,
-                instruction,
-                specification: session.spec || undefined,
-                // the new user message (if any) is sent as `instruction`, not as history
-                chat_history: SessionStore.backendHistory(session).slice(0, instruction ? -1 : undefined),
-            }, apiKey, step => {
+            response = await generateTests(backendUrl, request, apiKey, step => {
                 const timed: AgentStep = { ...step, atMs: Date.now() - started };
                 steps.push(timed);
                 this.post({ command: 'agentStep', step: timed, elapsedMs: timed.atMs });
@@ -164,6 +183,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             this.abort = undefined;
             this.post({ command: 'setBusy', value: false });
         }
+        devLog('generate_response', { durationMs: Date.now() - started, failure, steps, response });
 
         if (steps.length > 0) {
             await this.sessions.update(file, s => { s.history.push({ role: 'trace', content: '', steps, durationMs: Date.now() - started }); });
@@ -197,8 +217,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
             return;
         }
         this.post({ command: 'testsRunning', suite, ids });
-        const result = await RunnerFactory.getRunner(language).run(code, workspaceRoot());
+        const root = workspaceRoot();
+        const sourceFile = this.currentFile ? path.resolve(root, this.currentFile) : undefined;
+        const result = await RunnerFactory.getRunner(language).run(code, root, sourceFile);
         const results = parseResults(language, ids, result.stdout, result.stderr, result.passed);
+        devLog('run_tests', { language, ids, sourceFile, code, passed: result.passed, stdout: result.stdout, stderr: result.stderr, results });
         this.post({ command: 'testResults', suite, ids, results });
     }
 
